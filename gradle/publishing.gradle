@@ -21,18 +21,6 @@ javadoc {
 }
 
 publishing {
-    repositories {
-        maven {
-            name = "central"
-            def releasesRepoUrl = "$projectRepositoriesReleasesRepoUrl"
-            def snapshotsRepoUrl = "$projectRepositoriesSnapshotsRepoUrl"
-            url = releaseVersion ? releasesRepoUrl : snapshotsRepoUrl
-            credentials {
-                username = System.getenv("CENTRAL_USERNAME") ?: (project.findProperty("centralUsername") ?: "")
-                password = System.getenv("CENTRAL_PASSWORD") ?: (project.findProperty("centralPassword") ?: "")
-            }
-        }
-    }
     publications {
         mavenJava(MavenPublication) {
             artifactId = "$rootProject.name"
@@ -74,25 +62,92 @@ publishing {
     }
 }
 
+// Central Portal publishing, as in the rest of the family (#21), in place of the OSSRH staging API this
+// file uploaded to and the make central-upload that moved its staging repository into the Portal. The
+// per-project "com.gradleup.nmcp" plugin, because this is a single-project build with nothing to
+// aggregate.
+nmcp {
+    publishAllPublicationsToCentralPortal {
+        // a Central Portal user token (central.sonatype.com, Account -> Generate User Token), not
+        // the legacy OSSRH username and password
+        username = System.getenv("CENTRAL_PORTAL_TOKEN_USERNAME") ?: ""
+        password = System.getenv("CENTRAL_PORTAL_TOKEN_PASSWORD") ?: ""
+        publishingType = "USER_MANAGED"
+    }
+}
+
+// Signing follows the KEY, not the version form, so a manual snapshot publish rehearses the release
+// path including the signature; only the release bundle's check and its upload wait for the tag:
+//
+//   release  + key      sign
+//   snapshot + key      sign, so the rehearsal covers the last step too
+//   snapshot, no key    skip - a local build needs no signature
+//   release,  no key    the publish task REFUSES; publishing a release unsigned is worse than
+//                       not publishing it
+//   half a key          every upload REFUSES: a key without its passphrase, or the reverse, is a
+//                       misconfiguration, not "no key" (astrapi69/crypt-data#105)
+def signingKey = System.getenv("GPG_PRIVATE_KEY")
+def signingPassphrase = System.getenv("GPG_PASSPHRASE")
+// The signing subkey's short id, its last 8 hex digits, when GPG_PRIVATE_KEY is an export of that
+// subkey alone and the primary key stays offline (astrapi69/lethenon, docs/launch/release-key.md;
+// #21). Without it Gradle takes the primary key, which such an export holds only as a stub, and
+// fails; Gradle 9.7.1 refused the 16-digit form (astrapi69/lethenon#155). Unset, the two-argument
+// call takes GPG_PRIVATE_KEY as a full key.
+def signingKeyId = System.getenv("GPG_KEY_ID")
+def hasInMemoryKey = signingKey && signingPassphrase
+def hasLocalKey = ["signing.keyId", "signing.gnupg.keyName", "signing.secretKeyRingFile"]
+    .any { project.hasProperty(it) }
+
 signing {
-    if (releaseVersion) {
-        def signingKey = System.getenv("GPG_PRIVATE_KEY")
-        def signingPassphrase = System.getenv("GPG_PASSPHRASE")
-        // the 8 hex digits of the signing subkey: with it Gradle signs with the subkey, which is
-        // what a subkey-only export carries; without it Gradle takes the primary key, which such
-        // an export holds only as a stub (astrapi69/lethenon docs/launch/release-key.md, RL-090)
-        def signingKeyId = System.getenv("GPG_KEY_ID")
-        if (signingKey && signingPassphrase) {
-            if (signingKeyId) {
-                useInMemoryPgpKeys(signingKeyId, signingKey, signingPassphrase)
-            } else {
-                useInMemoryPgpKeys(signingKey, signingPassphrase)
-            }
-        }
-        else if (!project.hasProperty("signing.keyId")) {
-            // fall back to the local gpg command with the key from signing.gnupg.keyName
-            useGpgCmd()
+    if (hasInMemoryKey) {
+        if (signingKeyId) {
+            useInMemoryPgpKeys(signingKeyId, signingKey, signingPassphrase)
+        } else {
+            useInMemoryPgpKeys(signingKey, signingPassphrase)
         }
         sign publishing.publications.mavenJava
+    }
+    else if (hasLocalKey) {
+        // the local gpg command with the key from signing.gnupg.keyName
+        useGpgCmd()
+        sign publishing.publications.mavenJava
+    }
+}
+
+// Read now, not when the task runs: Task.project at execution time is deprecated and Gradle 10 removes it.
+def uploadVersion = version.toString()
+def halfKey = (signingKey && !signingPassphrase) ? "GPG_PASSPHRASE is empty"
+    : (!signingKey && signingPassphrase) ? "GPG_PRIVATE_KEY is empty" : null
+tasks.matching { it.name.startsWith("nmcpPublishAllPublicationsToCentralPortal") }.configureEach {
+    doFirst {
+        if (halfKey) {
+            throw new GradleException("GPG_PRIVATE_KEY and GPG_PASSPHRASE must be set together: ${halfKey}, "
+                + "so ${uploadVersion} would go up unsigned. Set the missing secret, or neither.")
+        }
+        if (releaseVersion && !hasInMemoryKey && !hasLocalKey) {
+            throw new GradleException("Refusing to publish ${uploadVersion} unsigned. "
+                + "Set GPG_PRIVATE_KEY and GPG_PASSPHRASE, or a local signing.keyId / "
+                + "signing.gnupg.keyName / signing.secretKeyRingFile property.")
+        }
+    }
+}
+
+// An upload to the Central Portal leaves only from CI: publish.yml on a RELEASE-* tag for a release, a
+// manual run of publish.yml for a snapshot, never from a local tree (astrapi69/test-object#19). The
+// match is the tasks that send to the Central Portal; the nmcpPublish...ToMavenLocal task of the same
+// plugin writes to the local repository and stays allowed.
+def uploadInCi = System.getenv("GITHUB_ACTIONS") == "true"
+def uploadRef = System.getenv("GITHUB_REF") ?: ""
+tasks.matching { it.name.startsWith("nmcpPublish") && it.name.contains("ToCentralPortal") }.configureEach {
+    doFirst {
+        if (!uploadInCi) {
+            throw new GradleException("Uploads to the Central Portal run only in CI: a RELEASE-* tag runs "
+                + "publish.yml for a release, and a manual run of publish.yml publishes a snapshot. This is a "
+                + "local build (GITHUB_ACTIONS is not set), so ${uploadVersion} is not uploaded.")
+        }
+        if (releaseVersion && !uploadRef.startsWith("refs/tags/RELEASE-")) {
+            throw new GradleException("A release uploads only from a RELEASE-* tag. This run builds "
+                + "${uploadRef ?: 'no ref'}, so ${uploadVersion} is not uploaded.")
+        }
     }
 }

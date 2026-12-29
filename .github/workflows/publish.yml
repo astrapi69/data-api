@@ -1,5 +1,11 @@
-# Publishes the artifact to Maven Central via the Central Portal.
-# Triggered by pushing a release tag (RELEASE-*) or manually via workflow_dispatch.
+# Publishes the artifact to Maven Central via the Central Portal (nmcp plugin), as in the rest of the family.
+# Triggered by pushing a release tag (RELEASE-*), which always targets the release
+# repository, or manually via workflow_dispatch, which asks where to publish.
+#
+# The manual snapshot run exists so this path can be EXECUTED rather than only wired: it
+# exercises the checkout, the JDK setup, the Gradle setup, the secrets and the signature -
+# everything the tag run does except the release bundle's check and upload. Run it after any change to
+# this file, on develop, before a release tag depends on it (#21).
 # Required repository secrets:
 #   CENTRAL_PORTAL_TOKEN_USERNAME / CENTRAL_PORTAL_TOKEN_PASSWORD - Central Portal user token
 #   GPG_PRIVATE_KEY / GPG_PASSPHRASE    - ascii-armored signing key and its passphrase
@@ -12,11 +18,24 @@ on:
   push:
     tags: [ 'RELEASE-*' ]
   workflow_dispatch:
+    inputs:
+      target:
+        description: 'Where to publish (a tag push always publishes a release)'
+        required: true
+        default: snapshot
+        type: choice
+        options:
+          - snapshot
+          - release
 
 jobs:
   publish:
 
     runs-on: ubuntu-latest
+
+    env:
+      # a tag push publishes a release; a manual run publishes what it was asked for
+      PUBLISH_TASK: ${{ (github.event_name == 'workflow_dispatch' && inputs.target == 'snapshot') && 'nmcpPublishAllPublicationsToCentralPortalSnapshots' || 'nmcpPublishAllPublicationsToCentralPortal' }}
 
     steps:
       - name: Checkout sources
@@ -33,20 +52,14 @@ jobs:
         uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
       - name: Build
         run: ./gradlew build
-      - name: Publish
-        run: ./gradlew publish
+      # nmcp uploads and validates the bundle directly - no separate staging step
+      - name: Publish to the Central Portal
+        run: |
+          echo "publishing with $PUBLISH_TASK"
+          ./gradlew "$PUBLISH_TASK"
         env:
-          CENTRAL_USERNAME: ${{ secrets.CENTRAL_PORTAL_TOKEN_USERNAME }}
-          CENTRAL_PASSWORD: ${{ secrets.CENTRAL_PORTAL_TOKEN_PASSWORD }}
+          CENTRAL_PORTAL_TOKEN_USERNAME: ${{ secrets.CENTRAL_PORTAL_TOKEN_USERNAME }}
+          CENTRAL_PORTAL_TOKEN_PASSWORD: ${{ secrets.CENTRAL_PORTAL_TOKEN_PASSWORD }}
           GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
           GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
           GPG_KEY_ID: ${{ secrets.GPG_KEY_ID }}
-      # The OSSRH staging api leaves the deployment in an open staging repository that is
-      # invisible in the Central Portal. This step moves it to the Portal, where it can be
-      # reviewed and published (publishing_type=user_managed) or published automatically
-      # (publishing_type=automatic).
-      - name: Upload staging repository to the Central Portal
-        run: make central-upload
-        env:
-          CENTRAL_USERNAME: ${{ secrets.CENTRAL_PORTAL_TOKEN_USERNAME }}
-          CENTRAL_PASSWORD: ${{ secrets.CENTRAL_PORTAL_TOKEN_PASSWORD }}
