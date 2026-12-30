@@ -28,7 +28,7 @@ package io.github.astrapi69.data.processable;
  * The interface {@link GenericProcessable} is for entities that have to be processable
  *
  * @param <T>
- *            the generic type of the object to process
+ *            the generic type of the value that {@link #setProcessable(Object)} takes
  */
 public interface GenericProcessable<T>
 {
