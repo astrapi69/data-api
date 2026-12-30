@@ -41,6 +41,9 @@ import io.github.astrapi69.data.versionable.Versionable;
  *            the generic type of time measurement
  * @param <U>
  *            the generic type of the user or account
+ *
+ * @param <PK>
+ *            the generic type of the technical primary key
  */
 public interface IdentifiableTraceableVersionable<PK extends Serializable, T, U>
 	extends
