@@ -18,6 +18,9 @@ javadoc {
     options.encoding = "UTF-8"
     options.addBooleanOption("Werror", true)
     options.addBooleanOption("html5", true)
+    // The JDK's javadoc puts 4 MB of web fonts into every -javadoc.jar, more than everything else in it. Central
+    // limits the bytes a namespace releases in a month; without the fonts a browser uses its own
+    options.addBooleanOption("-no-fonts", true)
     // The pages take their own words from the locale of the javadoc JVM, so the same commit gave another
     // -javadoc.jar on a German machine. -locale alone is not enough, so the JVM's locale is pinned as well
     options.locale = "en"
