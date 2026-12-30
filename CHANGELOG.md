@@ -1,11 +1,15 @@
 ## Change log
 ----------------------
 
-Version 5.2-SNAPSHOT
+Version 6-SNAPSHOT
 -------------
 
 CHANGED:
 
+- this version needs Java 25, which makes it a new major version; 5.1 is the last one for Java 17
+- update of gradle to new version 9.9.4
+- update of gradle plugins: spotless to version 8.12.0, version-catalog-update to 1.1.3, and versions to 0.67.0 under
+  its new id 'io.github.ben-manes.versions'
 - releases go to Maven Central through the Central Portal, as in the rest of the family: the
   `com.gradleup.nmcp` plugin uploads, the maintainer releases each deployment in the Portal, and a
   `RELEASE-*` tag runs `publish.yml`, which signs with the signing subkey that the secret

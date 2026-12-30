@@ -1,3 +1,4 @@
-# The JDK this repository builds with: the one its CI resolves (setup-java 'temurin' '17' resolved
-# 17.0.20+8). `sdk env` sets the shell to it, and the pre-commit hook runs Gradle on it (#3).
-java=17.0.20-tem
+# The JDK this repository builds and releases with: `sdk env` sets the shell to it, the pre-commit hook runs Gradle on it,
+# and every workflow reads it (java-version-file). A later patch release is taken on deliberately, in a pull request of
+# its own.
+java=25.0.5.0+8-tem
