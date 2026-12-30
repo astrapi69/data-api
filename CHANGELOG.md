@@ -21,6 +21,7 @@ CHANGED:
   the checksums to md5 and sha1, and the Makefile targets `central-upload`, `central-list`,
   `central-upload-repository`, `central-drop`, `publish` and `release` are gone; `make tag-release`
   refuses a SNAPSHOT version and asks for `CONFIRM=yes` (#21)
+- the javadoc jar holds no web fonts any more, which made it about 4 MB larger; the pages use the fonts of the system
 
 Version 5.1-SNAPSHOT
 -------------
