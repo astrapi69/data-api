@@ -39,6 +39,9 @@ import io.github.astrapi69.data.modifiable.ByLastModified;
  *            the generic type of time measurement
  * @param <U>
  *            the generic type of the user or account
+ *
+ * @param <PK>
+ *            the generic type of the technical primary key
  */
 public interface IdentifiableTraceable<PK extends Serializable, T, U>
 	extends

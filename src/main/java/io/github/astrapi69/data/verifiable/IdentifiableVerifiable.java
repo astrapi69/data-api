@@ -31,6 +31,9 @@ import io.github.astrapi69.data.identifiable.Identifiable;
 /**
  * The interface {@link IdentifiableVerifiable} is a combination of the interfaces *
  * {@link Identifiable} and {@link Verifiable}
+ *
+ * @param <PK>
+ *            the generic type of the technical primary key
  */
 public interface IdentifiableVerifiable<PK extends Serializable>
 	extends

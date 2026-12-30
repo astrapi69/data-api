@@ -32,6 +32,9 @@ import io.github.astrapi69.data.versionable.Versionable;
 /**
  * The interface {@link IdentifiableVerifiableVersionable} is a combination of the interfaces *
  * {@link Identifiable}, {@link Verifiable} and {@link Versionable}
+ *
+ * @param <PK>
+ *            the generic type of the technical primary key
  */
 public interface IdentifiableVerifiableVersionable<PK extends Serializable>
 	extends

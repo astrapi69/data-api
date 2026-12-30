@@ -11,6 +11,8 @@ CHANGED:
 - update of gradle plugins: spotless to version 8.12.0, version-catalog-update to 1.1.3, and versions to 0.67.0 under
   its new id 'io.github.ben-manes.versions'
 - update of test dependency junit-jupiter to version 6.1.3
+- a javadoc error or warning stops the build, so that none reaches the published -javadoc.jar; six type parameters got
+  the description they lacked
 - releases go to Maven Central through the Central Portal, as in the rest of the family: the
   `com.gradleup.nmcp` plugin uploads, the maintainer releases each deployment in the Portal, and a
   `RELEASE-*` tag runs `publish.yml`, which signs with the signing subkey that the secret
